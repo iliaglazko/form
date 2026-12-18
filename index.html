@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Анкета нового сотрудника</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #eef2f6; color: #17283b; margin: 0; padding: 32px 16px; }
+    main { max-width: 720px; margin: auto; }
+    form, #result { background: white; border: 1px solid #dce4ec; border-radius: 12px; padding: 26px; margin-bottom: 20px; }
+    h1 { font-size: 26px; margin: 0 0 22px; }
+    h2 { margin-top: 0; font-size: 22px; }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    label { display: block; font-size: 14px; font-weight: bold; }
+    input:not([type="checkbox"]), select { display: block; width: 100%; padding: 11px; margin-top: 7px; border: 1px solid #b9c6d3; border-radius: 6px; font: inherit; background: white; }
+    .wide { grid-column: 1 / -1; }
+    .check { display: flex; align-items: center; gap: 8px; }
+    button { width: 100%; margin-top: 22px; background: #1666b5; color: white; padding: 12px; border: 0; border-radius: 6px; font-size: 16px; cursor: pointer; }
+    button:hover { background: #114f8f; }
+    dl { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; }
+    dt { font-weight: bold; color: #52657a; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    [hidden] { display: none !important; }
+    @media (max-width: 560px) { .fields { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <form id="employeeForm">
+    <h1>Анкета нового сотрудника</h1>
+    <div class="fields">
+      <label class="wide">ФИО
+        <input name="fullname" type="text" required placeholder="Иванов Иван Иванович">
+      </label>
+      <label>Дата рождения
+        <input name="birthday" type="date" required>
+      </label>
+      <label>Email
+        <input name="email" type="email" required placeholder="name@example.com">
+      </label>
+      <label>Телефон
+        <input name="phone" type="tel" required placeholder="+79991234567">
+      </label>
+      <label>Отдел
+        <select name="department" required>
+          <option value="">Выберите отдел</option>
+          <option>IT</option><option>Кадры</option><option>Бухгалтерия</option><option>Продажи</option>
+        </select>
+      </label>
+      <label>Должность
+        <input name="position" type="text" required>
+      </label>
+      <label>Стаж работы (лет)
+        <input name="experience" type="number" min="0" max="80" step="1" required>
+      </label>
+      <label class="wide check">
+        <input id="hasLicense" name="hasLicense" type="checkbox">
+        Есть водительские права
+      </label>
+      <label id="licenseField" class="wide" hidden>Номер удостоверения
+        <input id="license" name="license" type="text" minlength="5" maxlength="30" disabled placeholder="12 34 567890">
+      </label>
+    </div>
+    <button type="submit">Отправить анкету</button>
+  </form>
+  <section id="result" hidden aria-live="polite">
+    <h2>Карточка сотрудника</h2>
+    <dl id="card"></dl>
+  </section>
+</main>
+<script>
+  const form = document.getElementById('employeeForm');
+  const hasLicense = document.getElementById('hasLicense');
+  const licenseField = document.getElementById('licenseField');
+  const license = document.getElementById('license');
+  const phone = form.elements.phone;
+  const birthday = form.elements.birthday;
+  const today = new Date();
+  birthday.max = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
+
+  // Условное поле и его обязательность
+  function toggleLicense() {
+    licenseField.hidden = !hasLicense.checked;
+    license.required = hasLicense.checked;
+    license.disabled = !hasLicense.checked;
+    if (!hasLicense.checked) {
+      license.value = '';
+      license.setCustomValidity('');
+    }
+  }
+  hasLicense.addEventListener('change', toggleLicense);
+  toggleLicense();
+
+  // Проверка формата телефона: 10–15 цифр, допускаются +, пробелы, скобки и дефисы.
+  function validatePhone() {
+    const value = phone.value.trim();
+    const digits = value.replace(/\D/g,'');
+    phone.setCustomValidity(/^\+?[0-9 ()-]+$/.test(value) && digits.length >= 10 && digits.length <= 15
+      ? '' : 'Введите корректный телефон (10–15 цифр).');
+  }
+  function validateLicense() {
+    license.setCustomValidity(!hasLicense.checked || /^[\p{L}\p{N}][\p{L}\p{N} -]{3,28}[\p{L}\p{N}]$/u.test(license.value.trim())
+      ? '' : 'Введите номер удостоверения (5–30 букв или цифр, допускаются пробелы и дефисы).');
+  }
+  phone.addEventListener('input', validatePhone);
+  license.addEventListener('input', validateLicense);
+
+  // После валидации формируем карточку без перезагрузки страницы.
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    validatePhone();
+    validateLicense();
+    if (!form.reportValidity()) return;
+
+    const data = new FormData(form);
+    const rows = [
+      ['ФИО', data.get('fullname')],
+      ['Дата рождения', data.get('birthday').split('-').reverse().join('.')],
+      ['Email', data.get('email')],
+      ['Телефон', data.get('phone')],
+      ['Отдел', data.get('department')],
+      ['Должность', data.get('position')],
+      ['Стаж работы', data.get('experience') + ' лет'],
+      ['Водительские права', hasLicense.checked ? 'Да' : 'Нет']
+    ];
+    if (hasLicense.checked) rows.push(['Номер удостоверения', data.get('license')]);
+
+    const card = document.getElementById('card');
+    card.replaceChildren();
+    rows.forEach(([label, value]) => {
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.textContent = label;
+      dd.textContent = value;
+      card.append(dt, dd);
+    });
+    const result = document.getElementById('result');
+    result.hidden = false;
+    result.scrollIntoView({ behavior: 'smooth' });
+  });
+</script>
+</body>
+</html>
